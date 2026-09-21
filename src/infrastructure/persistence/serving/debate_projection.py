@@ -1,9 +1,12 @@
 """
-raw -> public projection for sittings: one public.debate per compte rendu.
+raw -> public projection for comptes rendus: enrich the sitting's public.debate row.
 
-debate_law is not written here: Syceron carries text NUMBERS, and the number
--> law resolution needs laws in raw first. deputy_quote is not written either
-(no unique key in public to make it idempotent).
+The row normally already exists, created by the agenda projection and keyed by
+the agenda uid; it is found through raw.agenda_item.compte_rendu_uid. A compte
+rendu with no agenda entry (a handful) gets its own row keyed by its own uid.
+
+debate_law is not written here: agenda points carry dossier uids, so the join
+becomes possible once laws are collected.
 """
 
 import sqlalchemy as sa
@@ -16,6 +19,7 @@ from src.infrastructure.persistence.engine import transaction
 from src.infrastructure.persistence.raw import tables as raw
 from src.infrastructure.persistence.serving import tables as pub
 from src.infrastructure.persistence.serving.mappers.debate_mapper import debate_row
+from src.infrastructure.persistence.serving.slug import unique_slug
 
 WRITE_ONCE = ("slug",)
 
@@ -28,10 +32,20 @@ class SqlDebateProjection(DebateProjection):
         report = SyncReport(entity="debate-projection")
 
         async with self._engine.connect() as connection:
+            # Each compte rendu with its agenda uid when one references it.
+            # A compte rendu may be referenced twice (split sittings): keep the
+            # earliest confirmed entry.
+            agenda_uid = (
+                sa.select(raw.agenda_item.c.uid)
+                .where(raw.agenda_item.c.compte_rendu_uid == raw.debate.c.uid)
+                .order_by((raw.agenda_item.c.state == "Supprimé").asc(), raw.agenda_item.c.start_at)
+                .limit(1)
+                .scalar_subquery()
+            )
             rows = (
                 (
                     await connection.execute(
-                        sa.select(raw.debate)
+                        sa.select(raw.debate, agenda_uid.label("agenda_uid"))
                         .where(raw.debate.c.legislature == legislature)
                         .order_by(raw.debate.c.date)
                     )
@@ -43,8 +57,11 @@ class SqlDebateProjection(DebateProjection):
         for sitting in rows:
             report.processed += 1
             row = debate_row(dict(sitting))
+            row["external_id"] = sitting["agenda_uid"] or sitting["uid"]
             async with transaction(self._engine) as connection:
-                # public.debate.external_id is UNIQUE since isos-api's e7a3c9d1f5b2.
+                row["slug"] = await unique_slug(
+                    connection, pub.debate, row["slug"], row["external_id"]
+                )
                 statement = (
                     insert(pub.debate)
                     .values(**row)
