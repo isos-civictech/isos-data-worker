@@ -1,0 +1,10 @@
+# Les actions GitHub sont épinglées par SHA (audit sécurité M7) : Dependabot propose
+# une PR quand une nouvelle version sort, avec le nouveau SHA. Une fois par mois.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "ci"
