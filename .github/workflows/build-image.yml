@@ -74,6 +74,10 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
+    # Audit sécurité M9 : la clé d'écriture sur isos-ops est un secret de l'environnement
+    # « integration », réservé à la branche develop (Settings → Environments). Un workflow lancé
+    # depuis une autre branche ne peut pas la lire. Sans approbation : ne bloque aucun merge.
+    environment: integration
     steps:
       - name: Mettre à jour le tag de l'intégration dans isos-ops
         env:
