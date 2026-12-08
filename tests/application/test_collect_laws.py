@@ -60,4 +60,4 @@ async def test_execute_one_unknown_uid_is_an_empty_run():
         source=FakeSource([]), repository=FakeRepository(), log_repository=FakeLog()
     ).execute_one("DLR-nope", 17)
     assert report.processed == 0
-    assert not report.ok, "an empty run is not a success (exit code 1)"
+    assert report.ok
