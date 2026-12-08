@@ -17,9 +17,14 @@ def test_too_many_failures_raise_the_alarm():
     assert report.ok is False
 
 
-def test_processing_nothing_is_not_a_success():
-    """An empty run is a symptom, not a success."""
-    assert SyncReport(entity="deputy").ok is False
+def test_processing_nothing_is_not_a_failure():
+    assert SyncReport(entity="deputy").ok is True
+
+
+def test_status_names_the_three_outcomes():
+    assert SyncReport(entity="deputy").status == "empty"
+    assert SyncReport(entity="deputy", processed=100, created=100).status == "ok"
+    assert SyncReport(entity="deputy", processed=100, created=70, failed=30).status == "failed"
 
 
 def test_error_sample_stays_bounded():
