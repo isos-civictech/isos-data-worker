@@ -1,11 +1,5 @@
 """
 HTTP client with retries.
-
-Retry policy, and the reasoning behind it:
-  - timeouts, transport errors, 5xx and 429 are retried with exponential backoff:
-    they are transient, the same request may well succeed a second later;
-  - 4xx is NEVER retried.
-  - database writes are not retried at all.
 """
 
 import httpx
@@ -29,8 +23,6 @@ class HttpClient:
         self._client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> "HttpClient":
-        # One client for the whole run: it holds the connection pool. Creating
-        # one per request would reopen a TLS connection every time.
         self._client = httpx.AsyncClient(
             timeout=self._timeout_s,
             follow_redirects=True,
