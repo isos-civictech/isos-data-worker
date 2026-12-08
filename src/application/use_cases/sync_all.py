@@ -86,6 +86,8 @@ class SyncAll:
     ) -> dict[str, dict]:
         """Reports by step, in the order they ran.
 
+        Deputies are only collected by a full run, not by a scoped one.
+
         The agenda is always collected whole, future sittings included. `debates` or a
         `since`/`until` window then scope what hangs off the sittings.
         """
@@ -93,10 +95,10 @@ class SyncAll:
         scope = f"{since}..{until}" if since or until else debates or "all"
         logger.info("sync.start legislature={} scope={}", legislature, scope)
 
-        reports["collect.deputies"] = await self._collect["deputies"].execute(legislature)
         reports["collect.agenda"] = await self._collect["agenda"].execute(legislature)
 
         if debates is None and since is None and until is None:
+            reports["collect.deputies"] = await self._collect["deputies"].execute(legislature)
             reports["collect.debates"] = await self._collect["debates"].execute(legislature)
             reports["collect.laws"] = await self._collect["laws"].execute(legislature)
             reports["collect.amendments"] = await self._collect["amendments"].execute(legislature)

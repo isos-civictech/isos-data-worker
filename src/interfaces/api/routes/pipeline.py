@@ -66,7 +66,7 @@ async def sync_all(
     debates: int | None = Query(
         default=None,
         ge=1,
-        description="scope: every deputy, then only the N latest sittings and what they touch",
+        description="scope: only the N latest sittings and what they touch (deputies are left as they are)",
     ),
     refresh: bool = False,
     settings: Settings = Depends(get_settings_dep),
