@@ -21,3 +21,9 @@ class PurgeRaw:
         counts = await self._repository.purge(before, dry_run=dry_run)
         logger.info("purge.raw before={} dry_run={} counts={}", before, dry_run, counts)
         return counts
+
+    async def duplicates(self, *, dry_run: bool = False) -> dict[str, int]:
+        """Manual clean-up: everything already copied into `public`, whatever its age."""
+        counts = await self._repository.purge_duplicates(dry_run=dry_run)
+        logger.info("purge.duplicates dry_run={} counts={}", dry_run, counts)
+        return counts
