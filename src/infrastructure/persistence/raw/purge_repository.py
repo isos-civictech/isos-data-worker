@@ -43,22 +43,52 @@ SELECTS = {
 }
 
 
+DUPLICATES = {
+    "law_article": """
+        SELECT a.id FROM raw.law_article a
+        WHERE EXISTS (
+            SELECT 1 FROM public.law_text t
+            JOIN public.law_article p ON p.law_text_id = t.id
+            WHERE t.external_id = a.texte_uid AND p.position = a.position
+              AND length(trim(coalesce(p.content, ''))) > 0
+        )
+    """,
+    "ballot_vote": """
+        SELECT v.id FROM raw.ballot_vote v
+        WHERE EXISTS (
+            SELECT 1 FROM public.deputy_vote dv
+            JOIN public.ballot b ON b.id = dv.ballot_id
+            JOIN public.deputy d ON d.id = dv.deputy_id
+            WHERE b.external_id = v.ballot_uid AND d.external_id = v.deputy_uid
+        )
+    """,
+}
+
+
 class SqlRawPurge(RawPurge):
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
     async def purge(self, before: date, *, dry_run: bool = False) -> dict[str, int]:
+        return await self._apply(SELECTS, {"before": before}, dry_run=dry_run)
+
+    async def purge_duplicates(self, *, dry_run: bool = False) -> dict[str, int]:
+        return await self._apply(DUPLICATES, {}, dry_run=dry_run)
+
+    async def _apply(
+        self, selects: dict[str, str], params: dict, *, dry_run: bool
+    ) -> dict[str, int]:
         counts: dict[str, int] = {}
         async with self._engine.begin() as connection:
-            for table, select in SELECTS.items():
+            for table, select in selects.items():
                 if dry_run:
                     statement = f"SELECT count(*) FROM ({select}) AS doomed"
                     counts[table] = (
-                        await connection.execute(sa.text(statement), {"before": before})
+                        await connection.execute(sa.text(statement), params)
                     ).scalar() or 0
                 else:
                     statement = f"DELETE FROM raw.{table} WHERE id IN ({select})"
                     counts[table] = (
-                        await connection.execute(sa.text(statement), {"before": before})
+                        await connection.execute(sa.text(statement), params)
                     ).rowcount
         return counts
