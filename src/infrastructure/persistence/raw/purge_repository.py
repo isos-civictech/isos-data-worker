@@ -43,7 +43,26 @@ SELECTS = {
 }
 
 
+DUPLICATE_INTERVENTIONS = """
+    SELECT i.id FROM raw.intervention i
+    JOIN raw.debate_point point ON point.id = i.debate_point_id
+    WHERE EXISTS (
+        SELECT 1 FROM public.debate d
+        WHERE d.external_id = coalesce(
+            (
+                SELECT a.uid FROM raw.agenda_item a
+                WHERE a.compte_rendu_uid = point.debate_uid
+                ORDER BY (a.state = 'Supprimé') ASC, a.start_at
+                LIMIT 1
+            ),
+            point.debate_uid
+        )
+        AND length(trim(coalesce(d.content, ''))) > 0
+    )
+"""
+
 DUPLICATES = {
+    "intervention": DUPLICATE_INTERVENTIONS,
     "law_article": """
         SELECT a.id FROM raw.law_article a
         WHERE EXISTS (
