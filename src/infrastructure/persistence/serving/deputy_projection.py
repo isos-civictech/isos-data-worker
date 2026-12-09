@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.domain.ports.projections.deputy_projection import DeputyProjection
-from src.domain.shared.legislatures import legislature_start
+from src.domain.shared.legislatures import legislature_end, legislature_start
 from src.domain.shared.results import SyncReport
 from src.infrastructure.persistence.engine import transaction
 from src.infrastructure.persistence.raw import tables as raw
@@ -27,13 +27,14 @@ from src.infrastructure.persistence.serving.slug import unique_slug
 
 async def ensure_legislature(connection: AsyncConnection, number: int) -> int:
     """
-    ON CONFLICT DO UPDATE with a no-op set: DO NOTHING returns no row on
-    conflict, and we need the id either way.
+    ON CONFLICT DO UPDATE: DO NOTHING returns no row on conflict, and we need
+    the id either way. The closing day is filled on rows created before it was known.
     """
+    ended_at = legislature_end(number)
     statement = (
         insert(pub.legislature)
-        .values(number=number, started_at=legislature_start(number))
-        .on_conflict_do_update(index_elements=["number"], set_={"number": number})
+        .values(number=number, started_at=legislature_start(number), ended_at=ended_at)
+        .on_conflict_do_update(index_elements=["number"], set_={"ended_at": ended_at})
         .returning(pub.legislature.c.id)
     )
     return (await connection.execute(statement)).scalar_one()

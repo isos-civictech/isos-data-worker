@@ -72,15 +72,23 @@ class SyncReport:
 
     @property
     def ok(self) -> bool:
-        """False on an empty run or above the failure threshold."""
+        """False only above the failure threshold; an empty run is not a failure."""
         if self.processed == 0:
-            return False
+            return True
         return self.failed / self.processed <= FAILURE_RATE_THRESHOLD
+
+    @property
+    def status(self) -> str:
+        """`ok`, `empty` (nothing to collect, not a failure) or `failed`."""
+        if self.processed == 0:
+            return "empty"
+        return "ok" if self.ok else "failed"
 
     def as_dict(self) -> dict:
         """Return a dictionary representation of the sync report."""
         return {
             "entity": self.entity,
+            "status": self.status,
             "ok": self.ok,
             "processed": self.processed,
             "created": self.created,

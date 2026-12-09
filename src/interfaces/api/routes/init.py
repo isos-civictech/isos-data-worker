@@ -42,6 +42,8 @@ async def initialise(
 
     async def work() -> dict:
         async with build_worker(settings, engine, refresh=refresh) as worker:
-            return await worker.init_database.execute(legislature or settings.an_legislature)
+            return await worker.init_database.execute(
+                legislature or settings.an_legislature, on_step=RUNS.advance
+            )
 
     return await RUNS.run("init", work())

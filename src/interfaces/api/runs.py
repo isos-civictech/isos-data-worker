@@ -17,6 +17,10 @@ class RunRegistry:
     def __init__(self) -> None:
         self._task: asyncio.Task | None = None
         self.name: str | None = None
+        self.progress: dict | None = None
+
+    def advance(self, step: str, done: int, total: int) -> None:
+        self.progress = {"step": step, "done": done, "total": total}
 
     @property
     def running(self) -> bool:
@@ -28,7 +32,7 @@ class RunRegistry:
             work.close()
             raise HTTPException(status_code=409, detail=f"{self.name} is already running")
         task = asyncio.ensure_future(work)
-        self._task, self.name = task, name
+        self._task, self.name, self.progress = task, name, None
         try:
             return await task
         except asyncio.CancelledError:
@@ -37,7 +41,7 @@ class RunRegistry:
             raise
         finally:
             if self._task is task:
-                self._task = self.name = None
+                self._task = self.name = self.progress = None
 
     async def cancel(self, engine: AsyncEngine) -> str | None:
         """Stop the current run and close its unfinished ingestion rows. Returns its name."""
