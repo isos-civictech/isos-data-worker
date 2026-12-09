@@ -9,6 +9,7 @@ Scoped run:   `debates=N` — every deputy, then only the N most recent sittings
               only what is kept in the database is scoped.
 """
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 
 from loguru import logger
@@ -83,6 +84,7 @@ class SyncAll:
         debates: int | None = None,
         since: date | None = None,
         until: date | None = None,
+        on_step: Callable[[str, int, int], None] | None = None,
     ) -> dict[str, dict]:
         """Reports by step, in the order they ran.
 
@@ -95,14 +97,28 @@ class SyncAll:
         scope = f"{since}..{until}" if since or until else debates or "all"
         logger.info("sync.start legislature={} scope={}", legislature, scope)
 
+        full = debates is None and since is None and until is None
+        total = (7 if full else 6) + len(self._project) + (self._purge_raw is not None)
+
+        def begin(step: str) -> None:
+            if on_step:
+                on_step(step, len(reports), total)
+
+        begin("collect.agenda")
         reports["collect.agenda"] = await self._collect["agenda"].execute(legislature)
 
-        if debates is None and since is None and until is None:
+        if full:
+            begin("collect.deputies")
             reports["collect.deputies"] = await self._collect["deputies"].execute(legislature)
+            begin("collect.debates")
             reports["collect.debates"] = await self._collect["debates"].execute(legislature)
+            begin("collect.laws")
             reports["collect.laws"] = await self._collect["laws"].execute(legislature)
+            begin("collect.amendments")
             reports["collect.amendments"] = await self._collect["amendments"].execute(legislature)
+            begin("collect.law_texts")
             reports["collect.law_texts"] = await self._collect["law_texts"].execute(legislature)
+            begin("collect.ballots")
             reports["collect.ballots"] = await self._collect["ballots"].execute(legislature)
         else:
             if debates is not None:
@@ -123,12 +139,15 @@ class SyncAll:
                 len(compte_rendus),
                 len(dossiers),
             )
+            begin("collect.debates")
             reports["collect.debates"] = await self._collect["debates"].execute(
                 legislature, uids=compte_rendus
             )
+            begin("collect.laws")
             reports["collect.laws"] = await self._collect["laws"].execute(
                 legislature, dossier_uids=dossiers
             )
+            begin("collect.amendments")
             reports["collect.amendments"] = _merge(
                 "amendment",
                 [
@@ -136,6 +155,7 @@ class SyncAll:
                     for d in sorted(dossiers)
                 ],
             )
+            begin("collect.law_texts")
             reports["collect.law_texts"] = _merge(
                 "law_text",
                 [
@@ -143,15 +163,18 @@ class SyncAll:
                     for d in sorted(dossiers)
                 ],
             )
+            begin("collect.ballots")
             reports["collect.ballots"] = await self._collect["ballots"].execute(
                 legislature, agenda_uids=agenda_uids
             )
 
         for name, use_case in self._project:
+            begin(f"project.{name}")
             reports[f"project.{name}"] = await use_case.execute(legislature)
 
         results = {step: report.as_dict() for step, report in reports.items()}
         if self._purge_raw is not None:
+            begin("purge.raw")
             try:
                 results["purge.raw"] = await self._purge_raw.execute()
             except Exception:
