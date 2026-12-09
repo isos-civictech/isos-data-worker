@@ -66,7 +66,7 @@ async def sync_all(
     debates: int | None = Query(
         default=None,
         ge=1,
-        description="scope: every deputy, then only the N latest sittings and what they touch",
+        description="only the N latest sittings and what they touch, deputies left as they are",
     ),
     refresh: bool = False,
     settings: Settings = Depends(get_settings_dep),
@@ -77,7 +77,7 @@ async def sync_all(
     async def work() -> dict:
         async with build_worker(settings, engine, refresh=refresh) as worker:
             return await worker.sync_all.execute(
-                legislature or settings.an_legislature, debates=debates
+                legislature or settings.an_legislature, debates=debates, on_step=RUNS.advance
             )
 
     return await RUNS.run("sync", work())
@@ -104,7 +104,10 @@ async def sync_window(
     async def work() -> dict:
         async with build_worker(settings, engine, refresh=refresh) as worker:
             return await worker.sync_all.execute(
-                legislature or settings.an_legislature, since=since, until=today
+                legislature or settings.an_legislature,
+                since=since,
+                until=today,
+                on_step=RUNS.advance,
             )
 
     return await RUNS.run(f"sync-{period}", work())
@@ -119,7 +122,7 @@ async def cancel_run(engine: AsyncEngine = Depends(get_engine)) -> dict:
 
 @router.get("/run")
 async def current_run() -> dict:
-    return {"running": RUNS.running, "name": RUNS.name}
+    return {"running": RUNS.running, "name": RUNS.name, "progress": RUNS.progress}
 
 
 @router.post("/sync/{dataset}")
@@ -139,9 +142,11 @@ async def sync_dataset(
 
     async def work() -> dict:
         async with build_worker(settings, engine, refresh=refresh) as worker:
+            RUNS.advance(f"collect.{dataset}", 0, 2)
             collected = await collect(
                 worker, dataset, leg, Selection(dossier=dossier, since=since, until=until)
             )
+            RUNS.advance(f"project.{dataset}", 1, 2)
             projected = await project(worker, dataset, leg)
         return {"collect": collected.as_dict(), "project": projected.as_dict()}
 
