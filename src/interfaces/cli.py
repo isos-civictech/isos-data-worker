@@ -104,7 +104,7 @@ def main() -> int:
         return 0 if result.ok else 1
     print(json.dumps(result, default=str, indent=1))  # sync-all / refresh
     reports = [r for r in result.values() if isinstance(r, dict) and "ok" in r]
-    return 0 if all(r["ok"] or r["processed"] == 0 for r in reports) else 1
+    return 0 if all(r["ok"] for r in reports) else 1
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """raw.ingestion_run — one row per run."""
 
 import sqlalchemy as sa
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.domain.ports.repositories.ingestion_log_repository import IngestionLogRepository
@@ -24,11 +25,16 @@ class SqlIngestionLogRepository(IngestionLogRepository):
             return (await connection.execute(statement)).scalar_one()
 
     async def finish_run(self, run_id: int, report: SyncReport) -> None:
+        if report.status == "empty":
+            logger.info(
+                "run.empty entity={} nothing to collect for this scope, not a failure",
+                report.entity,
+            )
         statement = (
             sa.update(tables.ingestion_run)
             .where(tables.ingestion_run.c.id == run_id)
             .values(
-                status="ok" if report.ok else "failed",
+                status=report.status,
                 processed=report.processed,
                 created=report.created,
                 updated=report.updated,
